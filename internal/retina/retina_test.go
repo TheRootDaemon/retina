@@ -15,7 +15,6 @@ var baseOptions = len(chromedp.DefaultExecAllocatorOptions) + 5
 
 func TestRetinaSetupBrowser(t *testing.T) {
 	const timeout = 30 * time.Second
-
 	r := New(
 		WithUserAgent("MockRetina/1.0"),
 		WithWindowSize(800, 600),
@@ -23,7 +22,29 @@ func TestRetinaSetupBrowser(t *testing.T) {
 	)
 
 	r.SetupBrowser(context.Background())
-	t.Cleanup(func() { assert.NotPanics(t, r.Close) })
+	t.Cleanup(r.Close)
+
+	require.NotNil(t, r.ctx)
+	require.NotNil(t, r.cancel)
+
+	deadline, ok := r.ctx.Deadline()
+	require.True(t, ok)
+	assert.WithinDuration(
+		t,
+		time.Now().Add(timeout),
+		deadline,
+		5*time.Second,
+	)
+}
+
+func TestRetinaSetupBrowser_Integration(t *testing.T) {
+	const timeout = 30 * time.Second
+
+	r := setupRetinaWith(t, New(
+		WithUserAgent("MockRetina/1.0"),
+		WithWindowSize(800, 600),
+		WithTimeout(30*time.Second),
+	))
 
 	require.NoError(t, chromedp.Do(r.ctx, chromedp.Navigate("about:blank")))
 
@@ -37,7 +58,7 @@ func TestRetinaSetupBrowser(t *testing.T) {
 		require.True(t, ok)
 		assert.WithinDuration(
 			t,
-			time.Now().Add(30*time.Second),
+			time.Now().Add(timeout),
 			deadline,
 			5*time.Second,
 		)
@@ -75,14 +96,11 @@ func TestRetinaSetupBrowser(t *testing.T) {
 
 func TestRetinaClose(t *testing.T) {
 	t.Run("close with setup", func(t *testing.T) {
-		r := &Retina{
-			width:     1920,
-			height:    1080,
-			timeout:   30 * time.Second,
-			userAgent: "RetinaIntegrationTest/1.0",
-		}
-
-		r.SetupBrowser(context.Background())
+		r := setupRetinaWith(t, New(
+			WithWindowSize(1920, 1080),
+			WithTimeout(30*time.Second),
+			WithUserAgent("RetinaIntegrationTest/1.0"),
+		))
 
 		// context, cancellation should not be nil after initialization
 		require.NotNil(t, r.ctx)
@@ -101,13 +119,10 @@ func TestRetinaClose(t *testing.T) {
 	})
 
 	t.Run("close twice", func(t *testing.T) {
-		r := &Retina{
-			width:   1920,
-			height:  1080,
-			timeout: 30 * time.Second,
-		}
-
-		r.SetupBrowser(context.Background())
+		r := setupRetinaWith(t, New(
+			WithWindowSize(1920, 1080),
+			WithTimeout(30*time.Second),
+		))
 
 		require.NotPanics(t, r.Close)
 		require.NotPanics(t, r.Close)
