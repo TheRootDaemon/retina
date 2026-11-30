@@ -21,6 +21,8 @@ import (
 )
 
 var (
+	// retinaBaseURL is the container-accessible address of the fixture server.
+	// Chrome uses this URL to navigate to the test pages.
 	retinaBaseURL string
 
 	//go:embed scripts/retina.js
@@ -31,6 +33,8 @@ var (
 
 	chrome testcontainers.Container
 
+	// browserURL is the host-accessible Chrome DevTools Protocol (CDP) endpoint.
+	// chromedp uses it to control the remote Chrome instance.
 	browserURL string
 
 	testServer *httptest.Server
@@ -57,6 +61,8 @@ func (*testSearchEngine) ScrapeScript() string {
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 
+	// start the fixture server on the host,
+	// serves the fixture HTML independently of the chrome container
 	testServer = httptest.NewServer(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -64,6 +70,10 @@ func TestMain(m *testing.M) {
 		},
 	))
 
+	// chrome runs inside a container,
+	// so it cannot access the host's 127.0.0.1 directly
+	// HostAccessPorts configures an SSH relay
+	// that exposes this host port to the container through HostInternal
 	hostPort := testServer.Listener.Addr().(*net.TCPAddr).Port
 	retinaBaseURL = fmt.Sprintf("http://%s:%d", testcontainers.HostInternal, hostPort)
 	testServer.URL = retinaBaseURL
@@ -82,6 +92,9 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
+	// retrieve the host-mapped port for Chrome's CDP endpoint
+	// used by the test processes to control Chrome,
+	// not by Chrome to fetch fixture pages
 	host, err := chrome.Host(ctx)
 	if err != nil {
 		fail(err)
@@ -115,8 +128,11 @@ func chromeContainer(
 		WithStartupTimeout(60 * time.Second)
 
 	containerRequest := testcontainers.ContainerRequest{
-		FromDockerfile:  dockerfile,
-		ExposedPorts:    []string{"9222/tcp"},
+		FromDockerfile: dockerfile,
+		ExposedPorts:   []string{"9222/tcp"},
+
+		// expose the host's fixture server port to Chrome
+		// through the Testcontainers SSH relay (host.testcontainers.internal)
 		HostAccessPorts: []int{hostPort},
 		WaitingFor:      waitStrategy,
 	}
@@ -137,6 +153,8 @@ func setupRetina(t *testing.T) *Retina {
 func setupRetinaWith(t *testing.T, r *Retina) *Retina {
 	t.Helper()
 
+	// connects to the already-running remote Chrome instance through CDP,
+	// allocator discovers chrome's WebSocket debugger endpoint
 	allocCtx, allocCancel := remote.NewAllocator(context.Background(), browserURL)
 	ctx, timeoutCancel := context.WithTimeout(allocCtx, r.timeout)
 	taskCtx, taskCancel := chromedp.NewContext(ctx)
