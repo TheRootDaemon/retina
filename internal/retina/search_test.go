@@ -1,6 +1,7 @@
 package retina
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,20 +12,30 @@ type stubSearchEngine struct {
 	script string
 }
 
-func (*stubSearchEngine) Name() string {
-	return "stub"
+func (*stubSearchEngine) Name() string { return "stub" }
+
+func (e *stubSearchEngine) BaseURL() string { return e.url }
+
+func (e *stubSearchEngine) SearchURL(string) string { return e.url }
+
+func (e *stubSearchEngine) ScrapeScript() string { return e.script }
+
+type testSearchEngine struct{}
+
+func (*testSearchEngine) Name() string { return "retina" }
+
+func (*testSearchEngine) BaseURL() string { return fixtureBaseURL + "/search" }
+
+func (*testSearchEngine) SearchURL(query string) string {
+	params := url.Values{
+		"q": {query},
+	}
+
+	return fixtureBaseURL + "/search?" + params.Encode()
 }
 
-func (e *stubSearchEngine) BaseURL() string {
-	return e.url
-}
-
-func (e *stubSearchEngine) SearchURL(string) string {
-	return e.url
-}
-
-func (e *stubSearchEngine) ScrapeScript() string {
-	return e.script
+func (*testSearchEngine) ScrapeScript() string {
+	return evaluateModule(retinaScrapeScript)
 }
 
 func TestRetinaSearch_Success(t *testing.T) {
@@ -41,7 +52,7 @@ func TestRetinaSearch_InvalidResultType(t *testing.T) {
 	r := setupRetina(t)
 
 	engine := &stubSearchEngine{
-		url: retinaBaseURL,
+		url: fixtureBaseURL,
 		script: `export default function scrape() {
 			({ message: "not an array" })
 		}`,
@@ -69,7 +80,7 @@ func TestRetinaSearch_ExtractionError(t *testing.T) {
 	r := setupRetina(t)
 
 	engine := &stubSearchEngine{
-		url:    testServer.URL,
+		url:    fixtureBaseURL + "/search",
 		script: `(() => { throw new Error("scraper failed"); })()`,
 	}
 

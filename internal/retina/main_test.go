@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"testing"
 	"time"
@@ -21,9 +20,9 @@ import (
 )
 
 var (
-	// retinaBaseURL is the container-accessible address of the fixture server.
+	// fixtureBaseURL is the container-accessible address of the fixture server.
 	// Chrome uses this URL to navigate to the test pages.
-	retinaBaseURL string
+	fixtureBaseURL string
 
 	//go:embed scripts/retina.js
 	retinaScrapeScript string
@@ -31,52 +30,39 @@ var (
 	//go:embed fixtures/retina_search_results.html
 	retinaSearchResults string
 
-	chrome testcontainers.Container
+	//go:embed fixtures/retina_fetch_results.html
+	retinaFetchResults string
 
 	// browserURL is the host-accessible Chrome DevTools Protocol (CDP) endpoint.
 	// chromedp uses it to control the remote Chrome instance.
 	browserURL string
 
-	testServer *httptest.Server
-)
+	fixtureRoutes = map[string]http.HandlerFunc{
+		"/search": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(retinaSearchResults))
+		},
 
-type testSearchEngine struct{}
-
-func (*testSearchEngine) Name() string { return "retina" }
-
-func (*testSearchEngine) BaseURL() string { return retinaBaseURL }
-
-func (*testSearchEngine) SearchURL(query string) string {
-	params := url.Values{
-		"q": {query},
+		"/fetch": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(retinaFetchResults))
+		},
 	}
-
-	return retinaBaseURL + "?" + params.Encode()
-}
-
-func (*testSearchEngine) ScrapeScript() string {
-	return evaluateModule(retinaScrapeScript)
-}
+)
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 
 	// start the fixture server on the host,
 	// serves the fixture HTML independently of the chrome container
-	testServer = httptest.NewServer(http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write([]byte(retinaSearchResults))
-		},
-	))
+	testServer := httptest.NewServer(newFixtureMux())
 
 	// chrome runs inside a container,
 	// so it cannot access the host's 127.0.0.1 directly
 	// HostAccessPorts configures an SSH relay
 	// that exposes this host port to the container through HostInternal
 	hostPort := testServer.Listener.Addr().(*net.TCPAddr).Port
-	retinaBaseURL = fmt.Sprintf("http://%s:%d", testcontainers.HostInternal, hostPort)
-	testServer.URL = retinaBaseURL
+	fixtureBaseURL = fmt.Sprintf("http://%s:%d", testcontainers.HostInternal, hostPort)
 
 	chrome, err := chromeContainer(ctx, hostPort)
 	if err != nil {
@@ -182,4 +168,16 @@ func emulateBrowser(ctx context.Context, r *Retina) error {
 			Scale:     1,
 		}),
 	)
+}
+
+// newFixtureMux returns a [http.ServeMux],
+// configured with the routes and the handler functions
+// defined in the fixtureRoutes.
+func newFixtureMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	for path, handler := range fixtureRoutes {
+		mux.HandleFunc(path, handler)
+	}
+
+	return mux
 }
