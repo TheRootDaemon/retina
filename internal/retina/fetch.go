@@ -1,6 +1,7 @@
 package retina
 
 import (
+	"context"
 	"fmt"
 
 	htmltomarkdown "github.com/JohannesKaufmann/html-to-markdown/v2"
@@ -54,7 +55,7 @@ func (r *Retina) Fetch(url string, format Format) (string, error) {
 		return "", err
 	}
 
-	content, err := r.extract(format)
+	content, err := extract(r.ctx, format)
 	if err != nil {
 		logger.Error("retina: failed to extract %s from %s: %v", format, url, err)
 		return "", err
@@ -65,16 +66,16 @@ func (r *Retina) Fetch(url string, format Format) (string, error) {
 }
 
 // extract returns the current page content in the given format.
-func (r *Retina) extract(format Format) (string, error) {
+func extract(ctx context.Context, format Format) (string, error) {
 	switch format {
 	case FormatHTML:
-		return chromedp.Run(r.ctx, chromedp.OuterHTML(chromedp.CSS("html")))
+		return chromedp.Run(ctx, chromedp.OuterHTML(chromedp.CSS("html")))
 
 	case FormatText:
-		return chromedp.Run(r.ctx, chromedp.Text(chromedp.CSS("body")))
+		return chromedp.Run(ctx, chromedp.Text(chromedp.CSS("body")))
 
 	case FormatMarkdown:
-		html, err := chromedp.Run(r.ctx, chromedp.OuterHTML(chromedp.CSS("html")))
+		html, err := chromedp.Run(ctx, chromedp.OuterHTML(chromedp.CSS("html")))
 		if err != nil {
 			return "", err
 		}
