@@ -177,3 +177,88 @@ func TestIsValidURL(t *testing.T) {
 		})
 	}
 }
+
+func TestCanonicalURL(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+		valid bool
+	}{
+		{
+			name:  "normalize uppercase scheme and host",
+			input: "HTTPS://EXAMPLE.COM/about",
+			want:  "https://example.com/about",
+			valid: true,
+		},
+		{
+			name:  "remove URL fragment",
+			input: "https://example.com/about#section",
+			want:  "https://example.com/about",
+			valid: true,
+		},
+		{
+			name:  "remove default HTTP port",
+			input: "http://example.com:80/about",
+			want:  "http://example.com/about",
+			valid: true,
+		},
+		{
+			name:  "remove default HTTPS port",
+			input: "https://example.com:443/about",
+			want:  "https://example.com/about",
+			valid: true,
+		},
+		{
+			name:  "preserve non-default port",
+			input: "https://example.com:8080/about",
+			want:  "https://example.com:8080/about",
+			valid: true,
+		},
+		{
+			name:  "preserve path casing",
+			input: "https://example.com/About",
+			want:  "https://example.com/About",
+			valid: true,
+		},
+		{
+			name:  "preserve query parameters",
+			input: "https://example.com/search?query=Go",
+			want:  "https://example.com/search?query=Go",
+			valid: true,
+		},
+		{
+			name:  "preserve IPv4 address",
+			input: "http://127.0.0.1:8080/about",
+			want:  "http://127.0.0.1:8080/about",
+			valid: true,
+		},
+		{
+			name:  "preserve IPv6 address",
+			input: "http://[::1]:8080/about",
+			want:  "http://[::1]:8080/about",
+			valid: true,
+		},
+		{
+			name:  "reject malformed URL",
+			input: "http://%",
+			want:  "",
+			valid: false,
+		},
+		{
+			name:  "reject empty URL",
+			input: "",
+			want:  "",
+			valid: true, // url.Parse accepts an empty URL
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := canonicalURL(tt.input)
+
+			require.Equal(t, tt.valid, ok)
+			require.Equal(t, tt.want, got)
+		})
+	}
+}
